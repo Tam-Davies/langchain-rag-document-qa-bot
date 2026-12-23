@@ -51,10 +51,9 @@ def text_splitter(data):
 ## Embedding model
 def google_embedding():
     embeddings = GoogleGenerativeAIEmbeddings(
-        model="models/embedding-001",
+        model="models/gemini-embedding-001",
         google_api_key=GOOGLE_API_KEY
     )
-
     return embeddings
 
 ## Vector db
