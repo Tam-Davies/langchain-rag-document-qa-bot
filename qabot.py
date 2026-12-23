@@ -30,3 +30,93 @@ def get_llm():
     )
 
     return gemini_llm
+
+## Document loader
+def document_loader(file):
+    loader = PyPDFLoader(file.name)
+    loaded_document = loader.load()
+    return loaded_document
+
+
+## Text splitter
+def text_splitter(data):
+    text_splitter = RecursiveCharacterTextSplitter(
+        chunk_size=1000,
+        chunk_overlap=100,
+        length_function=len,
+    )
+    chunks = text_splitter.split_documents(data)
+    return chunks
+
+## Embedding model
+def google_embedding():
+    embeddings = GoogleGenerativeAIEmbeddings(
+        model="models/embedding-001",
+        google_api_key=GOOGLE_API_KEY
+    )
+
+    return embeddings
+
+## Vector db
+def vector_database(chunks):
+    embedding_model = google_embedding()
+    vectordb = Chroma.from_documents(
+        documents=chunks,
+        embedding=embedding_model
+    )
+    return vectordb
+
+## Retriever
+def retriever(file):
+    splits = document_loader(file)
+    chunks = text_splitter(splits)
+    vectordb = vector_database(chunks)
+    retriever = vectordb.as_retriever(
+        search_type="similarity"
+    )
+    return retriever
+
+
+## QA Chain
+def retriever_qa(file, query):
+    llm = get_llm()
+    retriever_obj = retriever(file)
+
+    qa = RetrievalQA.from_chain_type(
+        llm=llm,
+        chain_type="stuff",
+        retriever=retriever_obj,
+        return_source_documents=True
+    )
+
+    response = qa.invoke({"query": query})
+    return response["result"]
+
+
+# Create Gradio interface
+rag_application = gr.Interface(
+    fn=retriever_qa,
+    allow_flagging="never",
+    inputs=[
+        gr.File(
+            label="Upload PDF File",
+            file_count="single",
+            file_types=[".pdf"],
+            type="filepath"
+        ),
+        gr.Textbox(
+            label="Input Query",
+            lines=2,
+            placeholder="Type your question here..."
+        )
+    ],
+    outputs=gr.Textbox(label="Answer"),
+    title="PDF Document Question Answering Bot",
+    description="Upload a PDF document and ask any question. The chatbot will try to answer using the provided document."
+)
+
+# Launch the app
+rag_application.launch(
+    server_name="0.0.0.0",
+    server_port=7860
+)
